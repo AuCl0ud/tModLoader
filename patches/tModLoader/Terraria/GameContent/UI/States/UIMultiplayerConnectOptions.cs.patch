@@ -1,0 +1,11 @@
+--- src/TerrariaNetCore/Terraria/GameContent/UI/States/UIMultiplayerConnectOptions.cs
++++ src/tModLoader/Terraria/GameContent/UI/States/UIMultiplayerConnectOptions.cs
+@@ -344,6 +_,8 @@
+ 		GoBack();
+ 	}
+ 
++	public UIState PreviousUIState { get; set; }
++
+ 	public void HandleBackButtonUsage()
+ 	{
+ 		GoBack();

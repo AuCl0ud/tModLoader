@@ -85,7 +85,7 @@ public static class ModNet
 	/// </summary>
 	private static Version IncompatiblePatchVersion = new(2022, 1, 1, 1);
 	private static Version? StableNetVersion { get; } = !(BuildInfo.IsStable || BuildInfo.IsPreview) ? null : IncompatiblePatchVersion.MajorMinor() == BuildInfo.tMLVersion.MajorMinor() ? IncompatiblePatchVersion : BuildInfo.tMLVersion.MajorMinorBuild();
-	internal static string NetVersionString { get; } = BuildInfo.versionedName + (StableNetVersion != null ? "!" + StableNetVersion : "");
+	internal static string NetVersionString { get; } = BuildInfo.versionedName + "/Terraria-" + Main.curRelease + (StableNetVersion != null ? "!" + StableNetVersion : "");
 	internal static bool ModNetDownloadQueued => downloadQueue.Count > 0;
 	static ModNet()
 	{

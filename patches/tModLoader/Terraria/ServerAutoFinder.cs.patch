@@ -1,0 +1,135 @@
+--- src/TerrariaNetCore/Terraria/ServerAutoFinder.cs
++++ src/tModLoader/Terraria/ServerAutoFinder.cs
+@@ -55,7 +_,7 @@
+ 	private static ConcurrentDictionary<ulong, SearchServerResult> sessionPending = new ConcurrentDictionary<ulong, SearchServerResult>();
+ 	private static ConcurrentDictionary<ulong, SearchServerResult> sessions = new ConcurrentDictionary<ulong, SearchServerResult>();
+ 	private static AutoResetEvent opCompleteEvent = new AutoResetEvent(initialState: false);
+-	private static UdpClient broadcastClient = null;
++	private static CancellationTokenSource searchCancellation;
+ 	private static Thread broadcastThread = null;
+ 	private static Thread friendThread = null;
+ 	private static Callback<LobbyDataUpdate_t> m_LobbyDataUpdate;
+@@ -67,24 +_,28 @@
+ 
+ 	private static void BroadcastRecieveThread()
+ 	{
+-		TempResults.Clear();
+-		Thread.Sleep(1000);
++		var token = searchCancellation.Token;
++		if (token.WaitHandle.WaitOne(1000))
++			return;
++
++		using var broadcastClient = new UdpClient(AddressFamily.InterNetwork);
+ 		Stage = ServerAutoFinderStage.SettingUp;
+ 		while (true) {
+ 			try {
+-				broadcastClient = new UdpClient(AddressFamily.InterNetwork);
+ 				broadcastClient.ExclusiveAddressUse = false;
+ 				broadcastClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, optionValue: true);
+ 				broadcastClient.Client.Bind(new IPEndPoint(IPAddress.Any, BroadcastPort));
+ 			}
+ 			catch (SocketException exception) {
+ 				CrashWatcher.ReportNetworkException(exception);
+-				Thread.Sleep(5000);
++				if (token.WaitHandle.WaitOne(5000))
++					return;
+ 				continue;
+ 			}
+ 			catch (SecurityException exception2) {
+ 				CrashWatcher.ReportNetworkException(exception2);
+-				Thread.Sleep(5000);
++				if (token.WaitHandle.WaitOne(5000))
++					return;
+ 				continue;
+ 			}
+ 			catch (Exception ex) {
+@@ -99,10 +_,16 @@
+ 			IPEndPoint remoteEP = new IPEndPoint(IPAddress.Any, 0);
+ 			byte[] array = null;
+ 			try {
+-				array = broadcastClient.Receive(ref remoteEP);
+-			}
+-			catch (Exception ex2) {
+-				throw ex2;
++				var result = broadcastClient.ReceiveAsync(token).AsTask().GetAwaiter().GetResult();
++				remoteEP = result.RemoteEndPoint;
++				array = result.Buffer;
++			}
++			catch (OperationCanceledException) when (token.IsCancellationRequested) {
++				return;
++			}
++			catch (SocketException ex) {
++				CrashWatcher.ReportNetworkException(ex);
++				return;
+ 			}
+ 
+ 			using MemoryStream input = new MemoryStream(array);
+@@ -259,7 +_,7 @@
+ 			sessionPending.Clear();
+ 			opCompleteEvent.Reset();
+ 			Interlocked.Exchange(ref sessionsRemaining, users.Length);
+-			CGameID cGameID = new CGameID((AppId_t)105600u);
++			CGameID cGameID = new CGameID(Terraria.ModLoader.Engine.Steam.TMLAppID_t);
+ 			foreach (CSteamID cSteamID in users) {
+ 				bool flag = false;
+ 				if (SteamFriends.GetFriendGamePlayed(cSteamID, out var pFriendGameInfo) && pFriendGameInfo.m_gameID == cGameID && pFriendGameInfo.m_steamIDLobby.IsValid()) {
+@@ -285,7 +_,8 @@
+ 					DecrementSessionsLeft();
+ 			}
+ 
+-			opCompleteEvent.WaitOne();
++			if (WaitHandle.WaitAny([opCompleteEvent, searchCancellation.Token.WaitHandle]) != 0)
++				return null;
+ 			List<SearchServerResult> list = new List<SearchServerResult>();
+ 			foreach (KeyValuePair<ulong, SearchServerResult> session in sessions) {
+ 				if (session.Value.NumberOfPlayers != 0)
+@@ -344,18 +_,20 @@
+ 					FriendResults.AddRange(array);
+ 			}
+ 
+-			Thread.Sleep(5000);
++			if (searchCancellation.Token.WaitHandle.WaitOne(5000))
++				return;
+ 		}
+ 	}
+ 
+ 	public static void StartSearching()
+ 	{
+-		if (m_LobbyDataUpdate == null)
++		if (SocialAPI.Mode == SocialMode.Steam && m_LobbyDataUpdate == null)
+ 			m_LobbyDataUpdate = Callback<LobbyDataUpdate_t>.Create(OnLobbyDataUpdate);
+ 
+ 		if (broadcastThread != null)
+ 			StopSearching();
+ 
++		searchCancellation = new CancellationTokenSource();
+ 		Stage = ServerAutoFinderStage.Initial;
+ 		broadcastThread = new Thread(BroadcastRecieveThread);
+ 		broadcastThread.IsBackground = true;
+@@ -369,19 +_,13 @@
+ 
+ 	public static void StopSearching()
+ 	{
+-		if (broadcastThread != null) {
+-			broadcastThread.Abort();
+-			broadcastThread = null;
+-			if (broadcastClient != null) {
+-				broadcastClient.Close();
+-				broadcastClient = null;
+-			}
+-		}
+-
+-		if (friendThread != null) {
+-			friendThread.Abort();
+-			friendThread = null;
+-		}
++		searchCancellation?.Cancel();
++		broadcastThread?.Join();
++		friendThread?.Join();
++		broadcastThread = null;
++		friendThread = null;
++		searchCancellation?.Dispose();
++		searchCancellation = null;
+ 
+ 		TempResults.Clear();
+ 		Results.Clear();

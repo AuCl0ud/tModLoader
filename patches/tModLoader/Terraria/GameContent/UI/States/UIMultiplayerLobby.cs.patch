@@ -1,0 +1,11 @@
+--- src/TerrariaNetCore/Terraria/GameContent/UI/States/UIMultiplayerLobby.cs
++++ src/tModLoader/Terraria/GameContent/UI/States/UIMultiplayerLobby.cs
+@@ -1340,6 +_,8 @@
+ 		Main.MenuUI.SetState(new UIWorldCreation());
+ 	}
+ 
++	public UIState PreviousUIState { get; set; }
++
+ 	public void HandleBackButtonUsage()
+ 	{
+ 		GoBackClick(null, null);

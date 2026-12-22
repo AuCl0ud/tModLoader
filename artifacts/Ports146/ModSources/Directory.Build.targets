@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup Condition="'$(BuildMod)' == 'true'">
+    <ExtraBuildModFlags>-tmlsavedirectory &quot;$(MSBuildThisFileDirectory)..&quot; -steamworkshopfolder &quot;$(MSBuildThisFileDirectory)..\Workshop&quot;</ExtraBuildModFlags>
+  </PropertyGroup>
+</Project>

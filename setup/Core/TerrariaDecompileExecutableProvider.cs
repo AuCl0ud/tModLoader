@@ -9,8 +9,8 @@ namespace Terraria.ModLoader.Setup.Core;
 
 public sealed class TerrariaDecompileExecutableProvider
 {
-	private static readonly Version ClientVersion = new("1.4.5.8");
-	private static readonly Version ServerVersion = new("1.4.5.8");
+	private static readonly Version ClientVersion = new("1.4.6.2");
+	private static readonly Version ServerVersion = ClientVersion;
 
 	private readonly WorkspaceInfo workspaceInfo;
 	private readonly HttpClient httpClient;
@@ -34,6 +34,9 @@ public sealed class TerrariaDecompileExecutableProvider
 
 		async Task DecryptTerrariaExe(string destinationPath)
 		{
+			if (!File.Exists(Path.Combine("setup", "SecretAssets", Path.GetFileName(destinationPath) + ".enc")))
+				throw new InvalidOperationException($"This branch requires a Windows Terraria {ClientVersion} installation. Check --terraria-steam-dir.");
+
 			if (key == null && !Secrets.TryDeriveKey(workspaceInfo.TerrariaPath, out key))
 				throw new InvalidOperationException(
 					$"Failed to derive key from '{workspaceInfo.TerrariaPath}'. Cannot decrypt Terraria Windows executable.");
@@ -41,8 +44,6 @@ public sealed class TerrariaDecompileExecutableProvider
 			byte[] decryptedFile = new Secrets(key).ReadFile(Path.GetFileName(destinationPath));
 			Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
 			await File.WriteAllBytesAsync(destinationPath, decryptedFile, cancellationToken);
-
-			CheckVersion(destinationPath, ClientVersion);
 		}
 	}
 
@@ -76,16 +77,17 @@ public sealed class TerrariaDecompileExecutableProvider
 		string expectedExePath = GetVersionedExeBackupPath(fileNameWithoutExtension, version);
 		string originalExePath = Path.Combine(workspaceInfo.TerrariaSteamDirectory, $"{fileNameWithoutExtension}.exe");
 		if (File.Exists(expectedExePath)) {
+			CheckVersion(expectedExePath, version);
 			return expectedExePath;
 		}
 
 		bool isWindowsInstall = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || WslPaths.IsOnWindowsDrive(originalExePath);
 		if (isWindowsInstall && File.Exists(originalExePath) && TryCheckVersion(originalExePath, version, out _)) {
-			File.Copy(originalExePath, expectedExePath);
-			return expectedExePath;
+			return originalExePath;
 		}
 
 		await fallbackRetrievalMethod(expectedExePath);
+		CheckVersion(expectedExePath, version);
 		return expectedExePath;
 	}
 
